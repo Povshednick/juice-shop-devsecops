@@ -48,3 +48,6 @@ jobs:
 
       - name: Frontend unit tests
         run: npm run test:frontend
+
+      - name: API tests
+        run: npm run test:api
