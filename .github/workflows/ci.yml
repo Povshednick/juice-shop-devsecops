@@ -45,3 +45,6 @@ jobs:
 
       - name: Server unit tests
         run: npm run test:server
+
+      - name: Frontend unit tests
+        run: npm run test:frontend
