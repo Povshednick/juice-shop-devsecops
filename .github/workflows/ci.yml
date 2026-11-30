@@ -42,3 +42,6 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Server unit tests
+        run: npm run test:server
