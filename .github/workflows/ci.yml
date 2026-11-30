@@ -39,3 +39,6 @@ jobs:
 
       - name: Build server
         run: npm run build:server
+
+      - name: Lint
+        run: npm run lint
