@@ -51,3 +51,40 @@ jobs:
 
       - name: API tests
         run: npm run test:api
+
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Semgrep
+        env:
+          SEMGREP_IMAGE: semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 # 1.187.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/semgrep-out"
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE":/src:ro \
+            -v "$RUNNER_TEMP/semgrep-out":/out \
+            -w /src \
+            "$SEMGREP_IMAGE" \
+            semgrep scan \
+              --metrics off \
+              --config p/javascript --config p/typescript --config p/nodejs --config p/owasp-top-ten \
+              --sarif-output=/out/semgrep.sarif \
+              --json-output=/out/semgrep.json
+
+      - name: Upload Semgrep reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-report
+          path: ${{ runner.temp }}/semgrep-out/
+          if-no-files-found: error
+          retention-days: 30
