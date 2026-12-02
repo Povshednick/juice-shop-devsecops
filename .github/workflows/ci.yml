@@ -88,3 +88,58 @@ jobs:
           path: ${{ runner.temp }}/semgrep-out/
           if-no-files-found: error
           retention-days: 30
+
+  sca:
+    name: SCA (Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Trivy
+        env:
+          TRIVY_IMAGE: ghcr.io/aquasecurity/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb # 0.76.2
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-out" "$RUNNER_TEMP/sbom-out" "$RUNNER_TEMP/trivy-cache"
+          trivy_fs() {
+            docker run --rm \
+              --user "$(id -u):$(id -g)" \
+              -e HOME=/tmp \
+              -v "$GITHUB_WORKSPACE":/src:ro \
+              -v "$RUNNER_TEMP/trivy-out":/out \
+              -v "$RUNNER_TEMP/sbom-out":/sbom \
+              -v "$RUNNER_TEMP/trivy-cache":/cache \
+              -w /src \
+              "$TRIVY_IMAGE" \
+              filesystem \
+                --scanners vuln \
+                --cache-dir /cache \
+                --disable-telemetry \
+                --skip-version-check \
+                "$@" \
+                /src
+          }
+          trivy_fs --format json --output /out/trivy.json
+          trivy_fs --include-dev-deps --format json --output /out/trivy-dev.json
+          trivy_fs --format cyclonedx --output /sbom/sbom.cdx.json
+
+      - name: Upload Trivy reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-report
+          path: ${{ runner.temp }}/trivy-out/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload SBOM
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom-out/
+          if-no-files-found: error
+          retention-days: 30
