@@ -143,3 +143,53 @@ jobs:
           path: ${{ runner.temp }}/sbom-out/
           if-no-files-found: error
           retention-days: 30
+
+  secrets:
+    name: Secrets (TruffleHog)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run TruffleHog
+        env:
+          TRUFFLEHOG_IMAGE: ghcr.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452 # 3.100.1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trufflehog-raw" "$RUNNER_TEMP/trufflehog-out"
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE":/src:ro \
+            "$TRUFFLEHOG_IMAGE" \
+            git \
+              --json \
+              --no-verification \
+              --no-update \
+              file:///src \
+            > "$RUNNER_TEMP/trufflehog-raw/trufflehog.json" \
+            2> "$RUNNER_TEMP/trufflehog-raw/trufflehog.log"
+
+      - name: Check that the scan finished
+        run: |
+          set -euo pipefail
+          grep -F '"msg":"finished scanning"' "$RUNNER_TEMP/trufflehog-raw/trufflehog.log"
+
+      - name: Sanitize report
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/trufflehog_sanitize.py \
+            "$RUNNER_TEMP/trufflehog-raw/trufflehog.json" \
+            "$RUNNER_TEMP/trufflehog-out/trufflehog-redacted.json"
+
+      - name: Upload TruffleHog report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trufflehog-report
+          path: ${{ runner.temp }}/trufflehog-out/
+          if-no-files-found: error
+          retention-days: 30
